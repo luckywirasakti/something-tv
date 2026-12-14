@@ -19,8 +19,8 @@ android {
         applicationId = "com.somethingtv.launcher"
         minSdk = 28 // Android TV 9 and newer
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     signingConfigs {
