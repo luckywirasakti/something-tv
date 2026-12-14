@@ -11,9 +11,9 @@ const val HOME_APPS = 8
 enum class Widget(val key: String, val label: String) {
     CLOCK("w_clock", "Clock & date"),
     PRAYER("w_prayer", "Prayer times"),
-    SLEEP("w_sleep", "Sleep timer shortcut"),
+    VOLUME("w_volume", "Volume control"),
     WIFI("w_wifi", "Wi-Fi status"),
-    INPUT("w_input", "Input shortcut"),
+    SYSTEM("w_system", "RAM & Storage"),
 }
 
 /** Everything the screens read and change; settings persist in SharedPreferences. */
@@ -42,17 +42,6 @@ class LauncherState(context: Context) {
 
     /** Package being moved along the Home row, or null. */
     var moving by mutableStateOf<String?>(null)
-
-    /** What the media player steps through; set by the media library before opening it. */
-    var playlist by mutableStateOf(emptyList<MediaItem>())
-
-    var favoriteChannels by mutableStateOf(prefs.getStringSet("fav_channels", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet())
-        private set
-
-    fun toggleFavorite(channel: Long) {
-        favoriteChannels = if (channel in favoriteChannels) favoriteChannels - channel else favoriteChannels + channel
-        prefs.edit { putStringSet("fav_channels", favoriteChannels.map { it.toString() }.toSet()) }
-    }
 
     fun updateApps(list: List<TvApp>) {
         apps = list

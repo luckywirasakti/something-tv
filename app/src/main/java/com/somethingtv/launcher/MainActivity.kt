@@ -2,6 +2,7 @@ package com.somethingtv.launcher
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -16,13 +17,8 @@ import com.somethingtv.launcher.ui.CustomizeScreen
 import com.somethingtv.launcher.ui.HomeNav
 import com.somethingtv.launcher.ui.HomeScreen
 import com.somethingtv.launcher.ui.MethodPickerScreen
-import com.somethingtv.launcher.ui.SomethingTheme
-import com.somethingtv.launcher.ui.LiveTvScreen
-import com.somethingtv.launcher.ui.MediaLibraryScreen
-import com.somethingtv.launcher.ui.PlayerScreen
 import com.somethingtv.launcher.ui.PrayerScreen
-import com.somethingtv.launcher.ui.QuickSettingsScreen
-import com.somethingtv.launcher.ui.SearchScreen
+import com.somethingtv.launcher.ui.SomethingTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,17 +31,11 @@ sealed interface Screen {
     data class CityPicker(val back: Screen) : Screen
     data class MethodPicker(val back: Screen) : Screen
     data object Customize : Screen
-    data object Search : Screen
-    data object QuickSettings : Screen
-    data object LiveTv : Screen
-    data object MediaLibrary : Screen
-    data class Player(val index: Int) : Screen
 }
 
 private fun Screen.parent(): Screen? = when (this) {
     Screen.Home -> null
-    Screen.AllApps, Screen.Customize, Screen.Search, Screen.QuickSettings, Screen.LiveTv, Screen.MediaLibrary -> Screen.Home
-    is Screen.Player -> Screen.MediaLibrary
+    Screen.AllApps, Screen.Customize -> Screen.Home
     is Screen.AppOptions -> back
     is Screen.Prayer -> back
     is Screen.CityPicker -> back
@@ -76,20 +66,11 @@ class MainActivity : ComponentActivity() {
                             options = { screen = Screen.AppOptions(it, Screen.Home) },
                             prayer = { screen = Screen.Prayer(Screen.Home) },
                             customize = { screen = Screen.Customize },
-                            search = { screen = Screen.Search },
-                            quickSettings = { screen = Screen.QuickSettings },
-                            liveTv = { openLiveTv() },
-                            media = { screen = Screen.MediaLibrary },
+                            search = { TvActions.search(this@MainActivity) },
+                            liveTv = { TvActions.liveTv(this@MainActivity) },
+                            media = { TvActions.media(this@MainActivity) },
                         ),
                     )
-                    Screen.Search -> SearchScreen(state)
-                    Screen.LiveTv -> LiveTvScreen(state)
-                    Screen.MediaLibrary -> MediaLibraryScreen(state) { list, i ->
-                        state.playlist = list
-                        screen = Screen.Player(i)
-                    }
-                    is Screen.Player -> PlayerScreen(state.playlist, s.index)
-                    Screen.QuickSettings -> QuickSettingsScreen()
                     Screen.AllApps -> AllAppsScreen(state) { screen = Screen.AppOptions(it, Screen.AllApps) }
                     is Screen.AppOptions -> AppOptionsScreen(
                         state, s.pkg,
@@ -119,24 +100,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The guide needs channels in Android's TV database. Some TVs (Xiaomi) keep
-     * them inside their own antenna app, so there Live TV opens that app directly.
-     */
-    private fun openLiveTv() {
-        lifecycleScope.launch {
-            val hasChannels = withContext(Dispatchers.IO) { loadChannels(this@MainActivity).isNotEmpty() }
-            if (hasChannels || !TvActions.liveTv(this@MainActivity)) screen = Screen.LiveTv
-        }
-    }
-
     override fun onResume() {
         super.onResume()
-        // Picks up installs, removals and enable/disable changes made while away.
+        // Reuses cached bitmaps unless installed apps actually changed.
         lifecycleScope.launch {
             val apps = withContext(Dispatchers.IO) { loadApps(this@MainActivity) }
             state.updateApps(apps)
         }
+    }
+
+    // Pressing MENU (hamburger button on remote) opens TV Settings.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            TvActions.settings(this)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     // Pressing HOME while the launcher is open returns to the Home screen.

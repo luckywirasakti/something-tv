@@ -13,12 +13,12 @@ val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists()
 
 android {
     namespace = "com.somethingtv.launcher"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.somethingtv.launcher"
         minSdk = 28 // Android TV 9 and newer
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
     }

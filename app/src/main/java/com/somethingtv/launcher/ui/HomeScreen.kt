@@ -1,5 +1,10 @@
 package com.somethingtv.launcher.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,8 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.somethingtv.launcher.LauncherState
 import com.somethingtv.launcher.PRAYER_NAMES
 import com.somethingtv.launcher.R
+import com.somethingtv.launcher.SystemStats
 import com.somethingtv.launcher.TvActions
 import com.somethingtv.launcher.TvApp
 import com.somethingtv.launcher.isOnline
@@ -53,6 +61,7 @@ import com.somethingtv.launcher.Widget
 import com.somethingtv.launcher.launchApp
 import com.somethingtv.launcher.nextPrayer
 import com.somethingtv.launcher.prayerTimes
+import com.somethingtv.launcher.readSystemStats
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -69,7 +78,6 @@ class HomeNav(
     val prayer: () -> Unit,
     val customize: () -> Unit,
     val search: () -> Unit,
-    val quickSettings: () -> Unit,
     val liveTv: () -> Unit,
     val media: () -> Unit,
 )
@@ -82,9 +90,27 @@ fun HomeScreen(state: LauncherState, nav: HomeNav) {
     val now = rememberNow()
     val online by produceState(isOnline(context)) {
         while (true) {
-            delay(5_000)
+            delay(10_000)
             value = isOnline(context)
         }
+    }
+    val stats by produceState(readSystemStats(context)) {
+        while (true) {
+            delay(10_000)
+            value = readSystemStats(context)
+        }
+    }
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val apps = state.homeApps
     val focusTarget = remember { FocusRequester() }
@@ -101,9 +127,14 @@ fun HomeScreen(state: LauncherState, nav: HomeNav) {
                 DateCard(now)
             }
             if (state.widget(Widget.PRAYER)) PrayerCard(state, now, nav.prayer)
-            if (state.widget(Widget.INPUT)) InputCard { TvActions.inputs(context) }
+            if (state.widget(Widget.SYSTEM)) SystemCard(stats) { TvActions.storage(context) }
             if (state.widget(Widget.WIFI)) NetworkCard(online) { TvActions.network(context) }
-            if (state.widget(Widget.SLEEP)) SleepCard { TvActions.tvMenu(context) }
+            if (state.widget(Widget.VOLUME)) {
+                HomeVolumeCard(volume, maxVolume) { v ->
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
+                    volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                }
+            }
 
             DText("YOUR APPS", 80, 615, 29, c.paper, font = Doto)
             DText(
@@ -112,10 +143,9 @@ fun HomeScreen(state: LauncherState, nav: HomeNav) {
             )
             AppRow(state, apps, focusTarget, nav)
 
-            ActionPill(80, 500, "Live TV", R.drawable.ic_tv, 46, nav.liveTv)
-            ActionPill(604, 500, "Media library", R.drawable.ic_folder, 46, nav.media)
-            ActionPill(1142, 310, "Customize", R.drawable.ic_sliders, 60, nav.customize)
-            ActionPill(1476, 364, "Quick settings", R.drawable.ic_settings, 46, nav.quickSettings)
+            ActionPill(80, 570, "Live TV", R.drawable.ic_tv, 46, nav.liveTv)
+            ActionPill(675, 570, "Media library", R.drawable.ic_folder, 46, nav.media)
+            ActionPill(1270, 570, "Customize", R.drawable.ic_sliders, 60, nav.customize)
 
             Footer()
         }
@@ -128,14 +158,14 @@ private fun TopBar(nav: HomeNav) {
     val c = LocalColors.current
     val d = LocalDesign.current
     val context = LocalContext.current
-    DText("SOMETHING (TV)", 80, 83, 30, c.paper, font = Doto)
+    DText(android.os.Build.MODEL.uppercase(), 80, 83, 30, c.paper, font = Doto)
 
     // Tab labels sit at their artboard x; the pill grows 30u around the label.
     val tabs = listOf<Triple<Int, String, () -> Unit>>(
         Triple(515, "Home", {}),
         Triple(668, "Apps", nav.allApps),
         Triple(807, "Live TV", nav.liveTv),
-        Triple(962, "Media", nav.media),
+        Triple(962, "Media library", nav.media),
     )
     for ((i, tab) in tabs.withIndex()) {
         val (textX, label, onClick) = tab
@@ -180,7 +210,7 @@ private fun TopBar(nav: HomeNav) {
         }
     }
     Box(Modifier.at(1780, 45, 52, 52).clip(CircleShape).background(c.signal))
-    DText("S", 1806, 80, 27, c.paper, weight = FontWeight.Medium, anchor = Anchor.Center)
+    DText(android.os.Build.MODEL.firstOrNull()?.uppercase() ?: "T", 1806, 80, 27, c.paper, weight = FontWeight.Medium, anchor = Anchor.Center)
 }
 
 @Composable
@@ -256,15 +286,15 @@ private fun PrayerCard(state: LauncherState, now: LocalDateTime, onClick: () -> 
 }
 
 @Composable
-private fun InputCard(onClick: () -> Unit) {
+private fun SystemCard(stats: SystemStats, onClick: () -> Unit) {
     val c = LocalColors.current
     val d = LocalDesign.current
     Focusable(Modifier.at(1424, 184, 416, 166), onClick = onClick) { focused ->
         Box(Modifier.fillMaxSize().focusRing(focused, cornerU = 40, dot = false).clip(RoundedCornerShape(d.dp(40))).background(c.paper))
     }
-    DIcon(R.drawable.ic_input, 1477, 240, 56, c.ink)
-    DText("Inputs", 1523, 246, 32, c.ink, weight = FontWeight.Medium)
-    DText("HDMI / TV / AV", 1523, 285, 23, c.onPaperMuted)
+    DText("RAM & STORAGE", 1456, 226, 20, c.onPaperMuted, weight = FontWeight.Medium)
+    DText("RAM ${stats.freeRamMb}/${stats.totalRamMb} MB", 1456, 276, 28, c.ink, font = Doto)
+    DText("FREE ${String.format(Locale.US, "%.1f", stats.freeStorageGb)} GB", 1456, 316, 23, c.onPaperMuted, font = Doto)
     Box(Modifier.at(1790, 216, 12, 12).clip(CircleShape).background(c.signal))
 }
 
@@ -280,15 +310,43 @@ private fun NetworkCard(online: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SleepCard(onClick: () -> Unit) {
+private fun HomeVolumeCard(volume: Int, max: Int, onSet: (Int) -> Unit) {
     val c = LocalColors.current
     val d = LocalDesign.current
-    Focusable(Modifier.at(1644, 374, 196, 170), onClick = onClick) { focused ->
-        Box(Modifier.fillMaxSize().focusRing(focused, cornerU = 40, dot = false).clip(RoundedCornerShape(d.dp(40))).background(c.signal))
+    var adjusting by remember { mutableStateOf(false) }
+    var swallowUp by remember { mutableStateOf(false) }
+    val step = (max / 50).coerceAtLeast(1)
+    Focusable(
+        Modifier
+            .at(1644, 374, 196, 170)
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyUp && swallowUp) {
+                    swallowUp = false
+                    return@onPreviewKeyEvent true
+                }
+                if (!adjusting || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (it.key) {
+                    Key.DirectionLeft -> onSet((volume - step).coerceAtLeast(0))
+                    Key.DirectionRight -> onSet((volume + step).coerceAtMost(max))
+                    Key.DirectionCenter, Key.Enter, Key.Back -> {
+                        adjusting = false
+                        swallowUp = true
+                    }
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            },
+        onClick = { adjusting = true },
+    ) { focused ->
+        if (!focused && adjusting) LaunchedEffect(Unit) { adjusting = false }
+        Box(Modifier.fillMaxSize().focusRing(focused, cornerU = 40, dot = !adjusting).clip(RoundedCornerShape(d.dp(40))).background(c.signal))
     }
-    DIcon(R.drawable.ic_moon, 1742, 417, 60, c.paper)
-    DText("Sleep timer", 1742, 479, 22, c.paper, weight = FontWeight.Medium, anchor = Anchor.Center)
-    DText("SET", 1740, 517, 25, c.paper, font = Doto, anchor = Anchor.Center)
+    DIcon(R.drawable.ic_volume, 1742, 421, 66, c.paper)
+    if (adjusting) {
+        DText("<  $volume  >", 1742, 492, 26, c.paper, font = Doto, anchor = Anchor.Center)
+    } else {
+        DText("Volume", 1742, 490, 22, c.paper, anchor = Anchor.Center)
+    }
 }
 
 @Composable
@@ -298,9 +356,8 @@ private fun AppRow(state: LauncherState, apps: List<TvApp>, focusTarget: FocusRe
     val context = LocalContext.current
     val target = state.moving ?: apps.firstOrNull()?.packageName
     LazyRow(
-        Modifier.at(0, 642, 1920, 190),
-        // 72 + 304 + 7 x 188 + 188 + 40 = 1920: eight apps and "All apps" fit without scrolling.
-        contentPadding = PaddingValues(start = d.dp(72), end = d.dp(40)),
+        Modifier.at(0, 652, 1920, 190),
+        contentPadding = PaddingValues(start = d.dp(72), end = d.dp(72)),
     ) {
         items(apps, key = { it.packageName }) { app ->
             val moving = state.moving == app.packageName
@@ -330,12 +387,7 @@ private fun AppRow(state: LauncherState, apps: List<TvApp>, focusTarget: FocusRe
                 onClick = { launchApp(context, app.packageName) },
                 onLongClick = { nav.options(app.packageName) },
             ) { focused, cx, cy ->
-                AppGlyph(app, cx, cy, if (focused) 113 else 122, c.paper, state.originalIcons)
-            }
-        }
-        item(key = "all-apps") {
-            AppItem(label = "All apps", modifier = Modifier, onClick = nav.allApps, paperDisc = true) { focused, cx, cy ->
-                DIcon(R.drawable.ic_apps, cx, cy, 60, if (focused) c.paper else c.ink)
+                AppGlyph(app, cx, cy, if (focused) 94 else 100, c.paper, state.originalIcons)
             }
         }
     }
@@ -385,7 +437,7 @@ private fun AppItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = d.dp(124), end = d.dp(40)).widthIn(max = d.dp(400)),
                 )
-                glyph(true, 60, 61)
+                Box(Modifier.size(d.dp(122))) { glyph(true, 61, 61) }
             } else {
                 Box(Modifier.size(d.dp(disc))) { glyph(false, disc / 2, disc / 2) }
             }

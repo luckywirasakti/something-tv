@@ -42,13 +42,13 @@ suspend fun FocusRequester.focusAfterLayout() {
     runCatching { requestFocus() }
 }
 
-/** Current time, refreshed every second. */
+/** Current time, refreshed every 15 seconds (no seconds hand, saves recompositions). */
 @Composable
 fun rememberNow(): LocalDateTime {
     val now by produceState(LocalDateTime.now()) {
         while (true) {
             value = LocalDateTime.now()
-            delay(1_000)
+            delay(15_000)
         }
     }
     return now
@@ -108,7 +108,7 @@ fun ScreenFrame(title: String, subtitle: String, content: @Composable () -> Unit
     val now = rememberNow()
     DesignCanvas {
         Box(Modifier.fillMaxSize().background(c.ink)) {
-            DText("SOMETHING (TV)", 80, 80, 28, c.paper, font = Doto)
+            DText(android.os.Build.MODEL.uppercase(), 80, 80, 28, c.paper, font = Doto)
             DText(now.format(DateTimeFormatter.ofPattern("HH:mm")), 1772, 78, 26, c.paper, font = Doto, anchor = Anchor.End)
             DIcon(R.drawable.ic_wifi, 1812, 66, 40, c.paper)
             DText(title, 80, 194, 70, c.paper, font = Doto)

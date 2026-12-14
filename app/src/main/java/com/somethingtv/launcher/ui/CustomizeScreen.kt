@@ -16,9 +16,9 @@ import com.somethingtv.launcher.Widget
 private val WIDGET_ICONS = mapOf(
     Widget.CLOCK to R.drawable.ic_clock,
     Widget.PRAYER to R.drawable.ic_bell,
-    Widget.SLEEP to R.drawable.ic_moon,
+    Widget.VOLUME to R.drawable.ic_volume,
     Widget.WIFI to R.drawable.ic_wifi,
-    Widget.INPUT to R.drawable.ic_input,
+    Widget.SYSTEM to R.drawable.ic_info,
 )
 
 // Artboard 14 (Home & widgets).
@@ -44,7 +44,6 @@ fun CustomizeScreen(state: LauncherState, onPrayer: () -> Unit, onArrange: () ->
         SettingRow(1000, 344, 840, R.drawable.ic_moon, "Theme", value = if (state.light) "Light" else "Dark") { state.toggleTheme() }
         SettingRow(1000, 453, 840, R.drawable.ic_apps, "App icons", value = if (state.originalIcons) "Original" else "Monochrome") { state.toggleIcons() }
         SettingRow(1000, 562, 840, R.drawable.ic_move, "Favorite apps", value = "Arrange", onClick = onArrange)
-        SettingRow(1000, 671, 840, R.drawable.ic_clock, "Screen saver", value = "Clock") { TvActions.screensaver(context) }
-        SettingRow(1000, 780, 840, R.drawable.ic_bell, "Prayer times", value = state.city?.name ?: "Set city", onClick = onPrayer)
+        SettingRow(1000, 671, 840, R.drawable.ic_bell, "Prayer times", value = state.city?.name ?: "Set city", onClick = onPrayer)
     }
 }

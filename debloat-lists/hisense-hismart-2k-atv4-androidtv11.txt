@@ -1,0 +1,23 @@
+# Hisense HiSmart 2K ATV4 — Android TV 11 (~903 MB RAM)
+# Debloat list created via ADB inspection. All packages are disabled, never uninstalled.
+# Restore all with: ./scripts/mac-linux/restore.sh <TV_IP> debloat-lists/hisense-hismart-2k-atv4-androidtv11.txt
+
+# Group 1 — Ads, recommendations & tracking
+com.google.android.tvrecommendations                 # stock Home movie recommendations/ads
+com.google.android.leanbacklauncher.partnercustomizer # manufacturer Home promo rows
+tv.anoki.acr.controller                              # Anoki ACR content-recognition / ad tracking
+com.google.android.feedback                          # Google feedback agent
+android.autoinstalls.config.hisense.laoshan          # Hisense auto-install config
+
+# Group 2 — Retail demo & unused TV system services
+fusion.android.tv.demo                               # retail store demo mode
+com.android.printspooler                             # print service
+com.android.dreams.basic                             # basic Android screensaver
+com.google.android.backdrop                          # Google Ambient screensaver
+com.android.providers.calendar                       # calendar provider
+com.google.android.syncadapters.calendar             # calendar sync
+com.android.providers.contacts                       # contacts provider
+
+# Group 3 — Unused bundled apps
+com.google.android.youtube.tvmusic                   # YouTube Music TV
+com.amazon.amazonvideo.livingroom                    # Amazon Prime Video

@@ -22,7 +22,12 @@ data class TvApp(
 
 enum class AppKind(val label: String) { VIDEO("Streaming"), MUSIC("Music"), UTILITY("Utility") }
 
-private const val ICON_PX = 96
+private const val ICON_PX = 80
+
+@Volatile
+private var cachedPackages: List<String>? = null
+@Volatile
+private var cachedApps: List<TvApp>? = null
 
 // Artboard 23 order is also the default Home order.
 private val MARKS: List<Pair<Int, List<String>>> = listOf(
@@ -64,22 +69,31 @@ fun loadApps(context: Context): List<TvApp> {
     val pm = context.packageManager
     val seen = mutableSetOf(context.packageName)
     val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-    val apps = pm.queryIntentActivities(query, 0)
+    val resolved = pm.queryIntentActivities(query, 0)
         .filter { seen.add(it.activityInfo.packageName) }
+    val pkgList = resolved.map { it.activityInfo.packageName }.sorted()
+    val cached = cachedApps
+    if (cached != null && cachedPackages == pkgList) return cached
+    val prevByPkg = cached?.associateBy { it.packageName }.orEmpty()
+    val apps = resolved
         .map {
             val pkg = it.activityInfo.packageName
-            val mark = MARK_BY_PACKAGE[pkg]
-            val info = it.activityInfo.applicationInfo
-            val kind = when {
-                mark in VIDEO_MARKS || info.category == ApplicationInfo.CATEGORY_VIDEO -> AppKind.VIDEO
-                mark in MUSIC_MARKS || info.category == ApplicationInfo.CATEGORY_AUDIO -> AppKind.MUSIC
-                else -> AppKind.UTILITY
+            prevByPkg[pkg] ?: run {
+                val mark = MARK_BY_PACKAGE[pkg]
+                val info = it.activityInfo.applicationInfo
+                val kind = when {
+                    mark in VIDEO_MARKS || info.category == ApplicationInfo.CATEGORY_VIDEO -> AppKind.VIDEO
+                    mark in MUSIC_MARKS || info.category == ApplicationInfo.CATEGORY_AUDIO -> AppKind.MUSIC
+                    else -> AppKind.UTILITY
+                }
+                val icon = it.loadIcon(pm).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
+                val system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+                TvApp(pkg, it.loadLabel(pm).toString(), mark, icon, kind, system)
             }
-            val icon = it.loadIcon(pm).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-            val system = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
-            TvApp(pkg, it.loadLabel(pm).toString(), mark, icon, kind, system)
         }
         .sortedWith(compareBy<TvApp>({ MARK_RANK[it.mark] ?: Int.MAX_VALUE }, { it.label.lowercase() }))
+    cachedPackages = pkgList
+    cachedApps = apps
     Log.i("SomethingTV", "loaded ${apps.size} apps in ${SystemClock.elapsedRealtime() - start} ms")
     return apps
 }
